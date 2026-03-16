@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FocusLoop</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Syne:wght@400;500;600;700;800&family=Pacifico&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --surface:rgba(255,255,255,0.05);
+  --surface2:rgba(255,255,255,0.09);
+  --border:rgba(255,255,255,0.1);
+  --border2:rgba(255,255,255,0.18);
+  --text:#f0eaf8;
+  --muted:rgba(240,234,248,0.45);
+  --accent:#c084fc;
+  --mode:#c084fc;
+}
+body{
+  font-family:'Syne',sans-serif;
+  min-height:100vh;
+  background:#1a0e2e;
+  color:var(--text);
+  overflow-x:hidden;
+  transition:background 1.4s ease;
+}
+body.mode-pomo{ --mode:#c084fc; background:linear-gradient(145deg,#1a0e2e 0%,#0f0a2e 50%,#0e1a2e 100%) }
+body.mode-break{ --mode:#34d399; background:linear-gradient(145deg,#0e2620 0%,#0a1e2e 100%) }
+body.mode-long{ --mode:#fb923c; background:linear-gradient(145deg,#2a1408 0%,#1e0e1e 100%) }
+
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+  opacity:.5;
+}
+.g1,.g2,.g3{position:fixed;border-radius:50%;filter:blur(90px);pointer-events:none;z-index:0}
+.g1{width:600px;height:600px;top:-160px;left:-160px;background:radial-gradient(circle,rgba(192,132,252,.16),transparent 70%);animation:da 22s ease-in-out infinite alternate}
+.g2{width:420px;height:420px;bottom:-110px;right:-110px;background:radial-gradient(circle,rgba(129,140,248,.13),transparent 70%);animation:db 27s ease-in-out infinite alternate}
+.g3{width:280px;height:280px;top:45%;left:52%;background:radial-gradient(circle,rgba(192,132,252,.07),transparent 70%);animation:da 32s ease-in-out infinite alternate-reverse}
+@keyframes da{from{transform:translate(0,0) scale(1)}to{transform:translate(28px,18px) scale(1.09)}}
+@keyframes db{from{transform:translate(0,0)}to{transform:translate(-22px,14px)}}
+
+/* ── LAYOUT ── */
+.layout{
+  position:relative;z-index:1;min-height:100vh;
+  display:grid;
+  grid-template-columns:1fr 360px;
+  grid-template-rows:58px 1fr;
+}
+
+/* ── TOPBAR ── */
+.topbar{
+  grid-column:1/-1;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 1.8rem;border-bottom:1px solid var(--border);height:58px;
+}
+.brand{
+  font-family:'Pacifico', cursive;
+  font-size:2.6rem;
+  font-weight:700;
+  letter-spacing:.05em;
+  color:#f3e8ff;
+  text-shadow:0 0 20px rgba(192,132,252,.35);
+}
+
+/* ── MAIN COLUMN — CENTERED ── */
+.main-col{
+  padding:2rem;
+  display:flex;flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  text-align:center;
+}
+
+.mode-tabs{
+  display:flex;gap:0;margin-bottom:2rem;
+  border-bottom:1px solid var(--border);
+}
+.tab-btn{
+  font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;
+  letter-spacing:.14em;text-transform:uppercase;
+  color:var(--muted);background:none;border:none;
+  border-bottom:2px solid transparent;margin-bottom:-1px;
+  padding:0 0 9px;margin-right:1.8rem;cursor:pointer;transition:color .2s,border-color .2s;
+}
+.tab-btn:last-child{margin-right:0}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.active{color:var(--mode);border-bottom-color:var(--mode)}
+
+/* ── BIG TIMER — no movement animation ── */
+.time-big{
+  font-family:'Instrument Serif',serif;
+  font-size:clamp(6rem,16vw,11.5rem);
+  line-height:.9;
+  letter-spacing:-.04em;
+  color:var(--text);
+  display:inline-flex;
+  align-items:baseline;
+  user-select:none;
+  /* fixed-width digits so layout never shifts */
+  font-variant-numeric:tabular-nums;
+}
+/* Each digit slot: fixed width so neighbouring digits don't move */
+.time-big .d{
+  display:inline-block;
+  width:.58em;          /* wide enough for any digit */
+  text-align:center;
+}
+/* colon gets its own narrower slot */
+.time-big .colon{
+  display:inline-block;
+  width:.22em;
+  text-align:center;
+  animation:blink 1s step-end infinite;
+}
+.time-big.paused .colon{opacity:.2;animation:none}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.1}}
+
+.mode-sub{
+  font-size:.68rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--mode);margin-top:.6rem;margin-bottom:2rem;opacity:.85;transition:color 1s;
+}
+
+.controls{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:2rem}
+.btn-play{
+  display:flex;align-items:center;gap:9px;
+  background:var(--mode);color:#0d0618;border:none;border-radius:50px;
+  padding:12px 28px 12px 22px;
+  font-family:'Syne',sans-serif;font-size:.78rem;font-weight:800;
+  letter-spacing:.1em;text-transform:uppercase;
+  cursor:pointer;transition:filter .15s,transform .15s;
+  box-shadow:0 0 28px rgba(192,132,252,.25);
+}
+.btn-play:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.btn-play:active{transform:scale(.98)}
+.btn-play svg{width:13px;height:13px}
+.btn-ghost{
+  display:flex;align-items:center;gap:7px;
+  background:var(--surface);border:1px solid var(--border);border-radius:50px;
+  padding:11px 18px;
+  font-family:'Syne',sans-serif;font-size:.7rem;font-weight:600;
+  letter-spacing:.08em;text-transform:uppercase;
+  color:var(--muted);cursor:pointer;transition:all .2s;
+}
+.btn-ghost:hover{background:var(--surface2);color:var(--text);border-color:var(--border2)}
+.btn-ghost svg{width:13px;height:13px}
+
+.session-row{display:flex;align-items:center;justify-content:center;gap:9px}
+.sd{width:8px;height:8px;border-radius:50%;background:var(--border2);transition:all .4s}
+.sd.done{background:var(--mode);box-shadow:0 0 7px var(--mode)}
+.s-lbl{font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-left:5px}
+
+/* ── SIDEBAR ── */
+.sidebar{border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+
+.panel{border-bottom:1px solid var(--border);padding:1.2rem 1.4rem;flex-shrink:0}
+.panel-hdr{display:flex;align-items:center;justify-content:space-between}
+.panel-ttl{font-size:.62rem;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:6px}
+
+/* Toggle */
+.tog{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+.tog-track{width:34px;height:18px;border-radius:20px;background:var(--border2);border:1px solid var(--border);position:relative;transition:background .3s;flex-shrink:0}
+.tog-track.on{background:rgba(192,132,252,.38);border-color:var(--accent)}
+.tog-thumb{width:12px;height:12px;border-radius:50%;background:var(--muted);position:absolute;top:2px;left:2px;transition:all .3s}
+.tog-track.on .tog-thumb{left:18px;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.tog-lbl{font-size:.65rem;font-weight:600;color:var(--muted);letter-spacing:.05em;min-width:20px;transition:color .2s}
+.tog-track.on ~ .tog-lbl{color:var(--accent)}
+
+/* ── LOFI PANEL ── */
+.lofi-card{
+  display:flex;align-items:center;gap:10px;
+  margin-top:.9rem;padding:9px 11px;
+  background:var(--surface);border:1px solid var(--border);border-radius:9px;
+}
+.lofi-art{
+  width:36px;height:36px;border-radius:7px;flex-shrink:0;
+  background:linear-gradient(135deg,#2d1b69,#1e3a5f);
+  display:flex;align-items:center;justify-content:center;font-size:16px;
+  transition:background .4s;
+}
+.lofi-art.playing{background:linear-gradient(135deg,#5b21b6,#1e40af)}
+.lofi-info{flex:1;min-width:0}
+.lofi-name{font-size:.74rem;font-weight:600;color:var(--text)}
+.lofi-by{font-size:.61rem;color:var(--muted);margin-top:2px;transition:color .3s}
+.lofi-by.on{color:var(--accent)}
+.eq-bars{display:flex;gap:2px;align-items:flex-end;height:11px;flex-shrink:0}
+.eq-bar{width:2px;border-radius:1px;background:var(--mode);animation:eqa .7s ease-in-out infinite alternate}
+.eq-bar:nth-child(1){height:3px;animation-delay:0s}
+.eq-bar:nth-child(2){height:9px;animation-delay:.15s}
+.eq-bar:nth-child(3){height:5px;animation-delay:.05s}
+.eq-bar:nth-child(4){height:11px;animation-delay:.25s}
+@keyframes eqa{from{transform:scaleY(.2)}to{transform:scaleY(1)}}
+.eq-bars.idle .eq-bar{animation:none;transform:scaleY(.3)}
+.lofi-prog-wrap{margin-top:.65rem;cursor:pointer}
+.lofi-prog-bg{width:100%;height:2px;background:var(--border);border-radius:2px;overflow:hidden}
+.lofi-prog-fill{height:100%;background:var(--mode);width:0%;transition:width .8s linear;border-radius:2px}
+
+/* ── TASKS PANEL ── */
+.tasks-panel{flex:1;display:flex;flex-direction:column;overflow:hidden;padding:1.2rem 1.4rem}
+.tasks-meta{display:flex;align-items:center;justify-content:space-between;margin-bottom:.7rem}
+.t-count{font-size:.61rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.clr-btn{font-size:.61rem;letter-spacing:.06em;color:var(--muted);background:none;border:none;cursor:pointer;font-family:'Syne',sans-serif;padding:3px 7px;border-radius:5px;transition:all .2s}
+.clr-btn:hover{color:var(--text);background:var(--surface)}
+.tasks-scroll{flex:1;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--border) transparent;margin-bottom:.7rem}
+.tasks-scroll::-webkit-scrollbar{width:3px}
+.tasks-scroll::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.task-list{display:flex;flex-direction:column;gap:3px}
+.task-item{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:7px;border:1px solid transparent;cursor:pointer;transition:all .2s}
+.task-item:hover{background:var(--surface);border-color:var(--border)}
+.task-item.done .task-txt{text-decoration:line-through;color:var(--muted);opacity:.5}
+.task-ck{width:17px;height:17px;border-radius:5px;border:1.5px solid var(--border2);flex-shrink:0;display:flex;align-items:center;justify-content:center;transition:all .2s}
+.task-item.done .task-ck{background:var(--mode);border-color:var(--mode)}
+.task-ck svg{width:9px;height:9px;opacity:0;transition:opacity .2s}
+.task-item.done .task-ck svg{opacity:1}
+.task-txt{font-size:.79rem;font-weight:500;color:var(--text);flex:1;line-height:1.4;pointer-events:none}
+.task-x{width:18px;height:18px;display:flex;align-items:center;justify-content:center;opacity:0;border-radius:4px;transition:opacity .2s;flex-shrink:0;cursor:pointer}
+.task-item:hover .task-x{opacity:1}
+.task-x:hover{background:rgba(239,68,68,.14)}
+.task-x svg{width:11px;height:11px;stroke:#f87171;stroke-width:2;stroke-linecap:round}
+.add-row{display:flex;gap:7px;align-items:center}
+.t-input{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:8px 11px;font-family:'Syne',sans-serif;font-size:.76rem;color:var(--text);outline:none;transition:border-color .2s}
+.t-input::placeholder{color:var(--muted)}
+.t-input:focus{border-color:var(--border2)}
+.add-btn{width:32px;height:32px;border-radius:7px;background:var(--mode);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:filter .2s}
+.add-btn:hover{filter:brightness(1.15)}
+
+@keyframes bfl{0%,100%{opacity:1}25%,75%{opacity:.25}50%{opacity:.7}}
+.bell{animation:bfl .55s ease 3}
+</style>
+</head>
+<body class="mode-pomo">
+
+<div class="g1"></div><div class="g2"></div><div class="g3"></div>
+
+<div class="layout">
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="brand">FocusLoop</div>
+  </header>
+
+  <!-- MAIN COLUMN -->
+  <main class="main-col">
+
+    <div class="mode-tabs">
+      <button class="tab-btn active" data-mode="pomo">Pomodoro</button>
+      <button class="tab-btn" data-mode="break">Short Break</button>
+      <button class="tab-btn" data-mode="long">Long Break</button>
+    </div>
+
+    <!-- Timer: rendered as one string, no per-digit spans that cause layout shift -->
+    <div class="time-big paused" id="timeBig">
+      <span class="d" id="d0">2</span><span class="d" id="d1">5</span><span class="colon">:</span><span class="d" id="d2">0</span><span class="d" id="d3">0</span>
+    </div>
+    <div class="mode-sub" id="modeSub">Deep work &middot; 25 min</div>
+
+    <div class="controls">
+      <button class="btn-play" id="playBtn">
+        <svg id="pIco" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,3 20,12 6,21"/></svg>
+        <span id="pLbl">Start</span>
+      </button>
+      <button class="btn-ghost" id="resetBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-5"/></svg>
+        Reset
+      </button>
+      <button class="btn-ghost" id="skipBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5,4 15,12 5,20"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+        Skip
+      </button>
+    </div>
+
+    <div class="session-row">
+      <div class="sd" id="sd0"></div><div class="sd" id="sd1"></div>
+      <div class="sd" id="sd2"></div><div class="sd" id="sd3"></div>
+      <span class="s-lbl" id="sLbl">Session 1 of 4</span>
+    </div>
+
+  </main>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+
+    <!-- LO-FI MUSIC -->
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-ttl">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          Lo-fi Music
+        </span>
+        <div class="tog" id="lofiTog">
+          <div class="tog-track" id="lofiTrack"><div class="tog-thumb"></div></div>
+          <span class="tog-lbl" id="lofiLbl">Off</span>
+        </div>
+      </div>
+      <div class="lofi-card">
+        <div class="lofi-art" id="lofiArt">🎵</div>
+        <div class="lofi-info">
+          <div class="lofi-name" id="lofiName">lofi beats</div>
+          <div class="lofi-by" id="lofiBy">Toggle on &middot; plays on loop</div>
+        </div>
+        <div class="eq-bars idle" id="lofiEq">
+          <div class="eq-bar"></div><div class="eq-bar"></div>
+          <div class="eq-bar"></div><div class="eq-bar"></div>
+        </div>
+      </div>
+      <div class="lofi-prog-wrap" id="lofiProgWrap">
+        <div class="lofi-prog-bg"><div class="lofi-prog-fill" id="lofiProgFill"></div></div>
+      </div>
+    </div>
+
+    <!-- TASKS -->
+    <div class="tasks-panel">
+      <div class="panel-hdr" style="margin-bottom:0">
+        <span class="panel-ttl">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          Tasks
+        </span>
+      </div>
+      <div class="tasks-meta">
+        <span class="t-count" id="tCount">0 tasks</span>
+        <button class="clr-btn" id="clearDoneBtn">Clear done</button>
+      </div>
+      <div class="tasks-scroll"><div class="task-list" id="tList"></div></div>
+      <div class="add-row">
+        <input class="t-input" id="tInput" type="text" placeholder="Add a task…" maxlength="80">
+        <button class="add-btn" id="addTaskBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#0d0618" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+      </div>
+    </div>
+
+  </aside>
+</div>
+
+<audio id="lofiAudio" loop preload="auto">
+
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+// ── MODES ──
+const MODES = {
+  pomo:  {label:'Focus Session',    sub:'Deep work \u00b7 25 min',    secs:25*60, cls:'mode-pomo'},
+  break: {label:'Short Break',      sub:'Rest your eyes \u00b7 5 min', secs:5*60,  cls:'mode-break'},
+  long:  {label:'Long Break',       sub:'Recharge \u00b7 15 min',     secs:15*60, cls:'mode-long'},
+};
+let cur='pomo', total=25*60, rem=25*60, running=false, iv=null, sessions=0;
+let lofiEnabled=false;
+let tasks=[];
+
+// ── BELL ──
+const actx = new (window.AudioContext||window.webkitAudioContext)();
+function bell(){
+  if(actx.state==='suspended') actx.resume();
+  [0,900,1800].forEach(d=>setTimeout(()=>{
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.connect(g); g.connect(actx.destination);
+    o.type='sine';
+    o.frequency.setValueAtTime(1047,actx.currentTime);
+    o.frequency.exponentialRampToValueAtTime(523,actx.currentTime+.9);
+    g.gain.setValueAtTime(.45,actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+1.1);
+    o.start(); o.stop(actx.currentTime+1.1);
+    const o2=actx.createOscillator(), g2=actx.createGain();
+    o2.connect(g2); g2.connect(actx.destination);
+    o2.type='sine';
+    o2.frequency.setValueAtTime(1568,actx.currentTime);
+    o2.frequency.exponentialRampToValueAtTime(784,actx.currentTime+.7);
+    g2.gain.setValueAtTime(.14,actx.currentTime);
+    g2.gain.exponentialRampToValueAtTime(.001,actx.currentTime+.9);
+    o2.start(); o2.stop(actx.currentTime+.9);
+  },d));
+}
+
+// ── TIMER RENDER ──
+// Render the full time string at once — no per-digit DOM tricks, no animation.
+// tabular-nums + fixed .d width ensures zero layout shift even when digit changes.
+const timeBig = $('timeBig');
+const dEls = [$('d0'),$('d1'),$('d2'),$('d3')];
+
+function renderTime(){
+  const m = Math.floor(rem/60), s = rem%60;
+  // Build 4-char array
+  const chars = [
+    String(Math.floor(m/10)),
+    String(m%10),
+    String(Math.floor(s/10)),
+    String(s%10),
+  ];
+  // Only touch DOM for digits that actually changed — no animation, pure text swap
+  chars.forEach((c,i)=>{ if(dEls[i].textContent!==c) dEls[i].textContent=c; });
+  document.title = String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+' \u2014 '+MODES[cur].label;
+}
+
+function setRunUI(r){
+  if(r){
+    $('pIco').innerHTML='<rect x="6" y="4" width="4" height="16" rx="1.5"/><rect x="14" y="4" width="4" height="16" rx="1.5"/>';
+    $('pLbl').textContent='Pause';
+    timeBig.classList.remove('paused');
+  } else {
+    $('pIco').innerHTML='<polygon points="6,3 20,12 6,21"/>';
+    $('pLbl').textContent='Start';
+    timeBig.classList.add('paused');
+  }
+}
+
+// ── TIMER LOGIC ──
+function toggleTimer(){
+  if(actx.state==='suspended') actx.resume();
+  running ? pauseTimer() : startTimer();
+}
+function startTimer(){
+  running=true; setRunUI(true);
+  if(lofiEnabled) lofiPlay();
+  iv=setInterval(()=>{
+    rem--;
+    renderTime();
+    if(rem<=0){ clearInterval(iv); running=false; setRunUI(false); lofiStop(); onEnd(); }
+  },1000);
+}
+function pauseTimer(){ running=false; clearInterval(iv); setRunUI(false); lofiPause(); }
+function resetTimer(){ pauseTimer(); rem=total; renderTime(); }
+function skipTimer(){
+  pauseTimer();
+  const o=['pomo','break','long'];
+  switchMode(o[(o.indexOf(cur)+1)%3]);
+}
+function onEnd(){
+  bell();
+  document.body.classList.add('bell');
+  setTimeout(()=>document.body.classList.remove('bell'),2000);
+  if(cur==='pomo'){
+    sessions++; renderDots();
+    setTimeout(()=>switchMode(sessions%4===0?'long':'break'),1500);
+  } else {
+    setTimeout(()=>switchMode('pomo'),1500);
+  }
+}
+function switchMode(mode){
+  if(running) pauseTimer();
+  cur=mode; total=MODES[mode].secs; rem=total;
+  document.body.className=MODES[mode].cls;
+  $('modeSub').textContent=MODES[mode].sub;
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
+  renderTime(); setRunUI(false);
+}
+function renderDots(){
+  for(let i=0;i<4;i++) $('sd'+i).classList.toggle('done',i<sessions%4);
+  $('sLbl').textContent='Session '+((sessions%4)||1)+' of 4';
+}
+
+// ── LO-FI ──
+// Put your MP3 path here when ready, e.g. 'lofi.mp3' or 'https://…/lofi.mp3'
+const LOFI_SRC = 'music/lofi.mp3';
+const lofiAudio = $('lofiAudio');
+lofiAudio.loop = true;
+if(LOFI_SRC) lofiAudio.src = LOFI_SRC;
+
+function lofiPlay(){
+  if(LOFI_SRC){ lofiAudio.play().catch(()=>{}); }
+  $('lofiEq').classList.remove('idle');
+  $('lofiArt').classList.add('playing');
+  $('lofiBy').textContent = LOFI_SRC ? '\u25b6 Playing \u00b7 looping' : 'Add MP3 path to LOFI_SRC in code';
+  $('lofiBy').className='lofi-by on';
+}
+function lofiPause(){
+  lofiAudio.pause();
+  $('lofiEq').classList.add('idle');
+  $('lofiArt').classList.remove('playing');
+  $('lofiBy').textContent='Paused \u00b7 resumes with timer';
+  $('lofiBy').className='lofi-by';
+}
+function lofiStop(){
+  lofiAudio.pause();
+  $('lofiEq').classList.add('idle');
+  $('lofiArt').classList.remove('playing');
+  $('lofiBy').textContent=lofiEnabled?'Ready \u00b7 starts with timer':'Toggle on \u00b7 plays on loop';
+  $('lofiBy').className='lofi-by';
+}
+
+lofiAudio.addEventListener('timeupdate',()=>{
+  if(lofiAudio.duration)
+    $('lofiProgFill').style.width=(lofiAudio.currentTime/lofiAudio.duration*100)+'%';
+});
+$('lofiProgWrap').addEventListener('click',function(e){
+  if(!lofiAudio.duration) return;
+  const r=this.getBoundingClientRect();
+  lofiAudio.currentTime=((e.clientX-r.left)/r.width)*lofiAudio.duration;
+});
+
+$('lofiTog').addEventListener('click',()=>{
+  lofiEnabled=!lofiEnabled;
+  $('lofiTrack').classList.toggle('on',lofiEnabled);
+  $('lofiLbl').textContent=lofiEnabled?'On':'Off';
+  if(lofiEnabled){
+    if(running) lofiPlay();
+    else{ $('lofiBy').textContent='Ready \u00b7 starts with timer'; $('lofiBy').className='lofi-by'; }
+  } else lofiStop();
+});
+
+// ── TASKS ──
+function addTask(){
+  const txt=$('tInput').value.trim(); if(!txt) return;
+  tasks.push({id:Date.now(),text:txt,done:false});
+  $('tInput').value=''; renderTasks();
+}
+function toggleTask(id){ const t=tasks.find(x=>x.id===id); if(t){t.done=!t.done;renderTasks();} }
+function deleteTask(id){ tasks=tasks.filter(x=>x.id!==id); renderTasks(); }
+function clearDone(){ tasks=tasks.filter(x=>!x.done); renderTasks(); }
+function renderTasks(){
+  const done=tasks.filter(t=>t.done).length;
+  $('tCount').textContent=tasks.length+' task'+(tasks.length!==1?'s':'')+' \u00b7 '+done+' done';
+  const list=$('tList'); list.innerHTML='';
+  tasks.forEach(t=>{
+    const el=document.createElement('div');
+    el.className='task-item'+(t.done?' done':'');
+    el.innerHTML=
+      '<div class="task-ck"><svg viewBox="0 0 12 12" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,6 5,9 10,3"/></svg></div>'+
+      '<span class="task-txt">'+esc(t.text)+'</span>'+
+      '<div class="task-x"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div>';
+    el.querySelector('.task-ck').addEventListener('click',e=>{e.stopPropagation();toggleTask(t.id);});
+    el.querySelector('.task-txt').addEventListener('click',()=>toggleTask(t.id));
+    el.querySelector('.task-x').addEventListener('click',e=>{e.stopPropagation();deleteTask(t.id);});
+    list.appendChild(el);
+  });
+}
+
+// ── EVENTS ──
+$('playBtn').addEventListener('click', toggleTimer);
+$('resetBtn').addEventListener('click', resetTimer);
+$('skipBtn').addEventListener('click', skipTimer);
+document.querySelectorAll('.tab-btn').forEach(b=>b.addEventListener('click',()=>switchMode(b.dataset.mode)));
+$('addTaskBtn').addEventListener('click', addTask);
+$('clearDoneBtn').addEventListener('click', clearDone);
+$('tInput').addEventListener('keydown',e=>{ if(e.key==='Enter') addTask(); });
+
+// ── INIT ──
+renderTime();
+renderTasks();
+renderDots();
+</script>
+</body>
+</html>
